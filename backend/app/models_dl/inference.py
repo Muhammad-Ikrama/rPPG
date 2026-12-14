@@ -41,6 +41,7 @@ class UnifiedPhysNetInference:
         """Finds the newest `rppg_physnet_unified.pt` under backend/storage/checkpoints."""
         search_roots = [
             Path(settings.CHECKPOINTS_DIR),
+            Path("/app/bundled_checkpoints"),
             Path(__file__).resolve().parents[2] / "storage" / "checkpoints",
         ]
         candidates = []

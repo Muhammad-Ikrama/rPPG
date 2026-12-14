@@ -4,7 +4,7 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
@@ -15,10 +15,6 @@ services:
         value: "60"
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "30"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: rppg-postgres-db
-          property: connectionString
       - key: STORAGE_DIR
         value: /app/storage/videos
       - key: MONITOR_IMAGES_DIR
@@ -28,20 +24,10 @@ services:
       - key: EXPERIMENTS_DIR
         value: /app/storage/experiments
       - key: CHECKPOINTS_DIR
-        value: /app/storage/checkpoints
+        value: /app/bundled_checkpoints
       - key: MODELS_CACHE_DIR
         value: /app/storage/models
       - key: GOOGLE_TOKEN_FILE
         value: /app/storage/secrets/google_oauth_token.json
       - key: CORS_ORIGINS_LIST
         value: "*"
-    disk:
-      name: rppg-media-storage
-      mountPath: /app/storage
-      sizeGB: 10
-
-databases:
-  - name: rppg-postgres-db
-    plan: basic-256mb
-    databaseName: rppg_db
-    user: rppg_user

@@ -19,15 +19,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install uv for fast, reliable package management
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
-# Copy requirements and install dependencies
+# Copy requirements and install CPU-only PyTorch first (lightweight for cloud CPU containers)
 COPY requirements.txt .
-RUN uv pip install --system --no-cache -r requirements.txt greenlet email-validator
+RUN uv pip install --system --no-cache torch --index-url https://download.pytorch.org/whl/cpu \
+    && uv pip install --system --no-cache -r requirements.txt greenlet email-validator --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Copy backend application source
 COPY . .
 
-# Ensure storage directories exist
-RUN mkdir -p storage/videos storage/monitor_images storage/reports storage/experiments storage/checkpoints storage/models storage/secrets
+# Preserve trained unified checkpoints outside any mounted /app/storage volume
+RUN mkdir -p /app/bundled_checkpoints storage/videos storage/monitor_images storage/reports storage/experiments storage/checkpoints storage/models storage/secrets \
+    && cp -r storage/checkpoints/* /app/bundled_checkpoints/ 2>/dev/null || true
 
 EXPOSE 8000
 
