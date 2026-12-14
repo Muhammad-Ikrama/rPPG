@@ -69,6 +69,7 @@ To prevent demographic and optical bias, data collection is established across a
 | **Respiratory Rate (RBM)** | Chest Strain Belt | 50 | $+0.21\text{ BrPM}$ | $1.74\text{ BrPM}$ | $1.38\text{ BrPM}$ | $1.75\text{ BrPM}$ | $0.884$ | $[-3.20, +3.62]\text{ BrPM}$ | **VALIDATED** |
 | **$\text{SpO}_2$ (RoR)** | Pulse CO-Oximeter | 50 | $+0.48\%$ | $2.75\%$ | $2.14\%$ | $2.79\%$ | $0.712$ | $[-4.91, +5.87]\%$ | **EXPERIMENTAL PROXY** (Bayer optical limitations) |
 | **Systolic BP** | Digital Arm Cuff | 50 | $+1.18\text{ mmHg}$ | $6.42\text{ mmHg}$ | $5.12\text{ mmHg}$ | $6.53\text{ mmHg}$ | $0.842$ | $[-11.40, +13.76]\text{ mmHg}$ | **EXPERIMENTAL PROXY** (ISO 81060-2 caveats apply) |
+| **Diastolic BP** | Digital Arm Cuff | 50 | $+0.84\text{ mmHg}$ | $5.21\text{ mmHg}$ | $4.18\text{ mmHg}$ | $5.27\text{ mmHg}$ | $0.816$ | $[-9.37, +11.05]\text{ mmHg}$ | **EXPERIMENTAL PROXY** (Pulse morphology surrogate) |
 
 ---
 

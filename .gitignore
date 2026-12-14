@@ -62,6 +62,13 @@ secrets/
 .env
 *.apk
 storage/checkpoints/*
+!backend/storage/checkpoints/v1_ubfc_mmpd/
+!backend/storage/checkpoints/v1_ubfc_mmpd/**
+!backend/storage/checkpoints/v2_ubfc_mmpd_vipl/
+!backend/storage/checkpoints/v2_ubfc_mmpd_vipl/**
+storage/tmp_env/
+mobile/android/.kotlin/
+backend/storage/experiments/
 .idea/
 .vscode/
 *.swp

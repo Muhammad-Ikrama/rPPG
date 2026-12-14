@@ -88,7 +88,7 @@ d:\BME\FYP\
 │   │   ├── datasets/                   # Public cohort matrix (UBFC, PURE, COHFACE, VIPL)
 │   │   ├── services/                   # Video storage, SHA-256 hashing, PDF/CSV generators
 │   │   └── api/                        # REST routes: auth, measurements, models, cohort, reports
-│   ├── tests/                          # 23/23 Passing unit & integration test suite
+│   ├── tests/                          # 57/57 Passing unit & integration test suite (100% pass rate)
 │   ├── requirements.txt                # Python dependencies (Torch, ONNX, MediaPipe, OpenCV)
 │   └── pyproject.toml                  # Project metadata
 ├── web/                                # Research Web Application (HTML5 / CSS / Vanilla JS)
@@ -102,9 +102,11 @@ d:\BME\FYP\
 ├── mobile/                             # Cross-Platform Flutter Mobile Application
 │   ├── pubspec.yaml                    # Flutter dependencies
 │   ├── lib/                            # Dart source code (providers, widgets, screens)
-│   ├── android/                        # Android SDK 34, Camera2 API, APK/AAB build configs
+│   ├── android/                        # Android SDK 35, Camera2 API, APK/AAB build configs
 │   └── ios/                            # iOS AVFoundation camera usage disclosures
-├── notebooks/                          # Zero-Budget Cloud Training Notebooks
+├── notebooks/                          # Zero-Budget Cloud Training & Acquisition Notebooks
+│   ├── build_flutter_apk_colab.ipynb   # Cloud Android APK Compiler
+│   ├── cloud_dataset_acquisition.ipynb # Public Benchmark Ingestion Engine
 │   ├── colab_training_pipeline.ipynb   # Google Colab (Free T4 GPU + Google Drive sync)
 │   └── kaggle_training_pipeline.ipynb  # Kaggle (Free 30h/week Dual T4 / P100 + /kaggle/input)
 ├── docs/                               # Research & Clinical Documentation
@@ -126,8 +128,8 @@ d:\BME\FYP\
 
 ## 3. Quickstart & Verification
 
-### 3.1 Run the Full 44-Test Verification Suite
-All 44 mathematical, deep learning, traditional rPPG, cloud data pipeline, and clinical validation tests execute with a 100% pass rate (0 warnings, 0 skipped):
+### 3.1 Run the Full 57-Test Verification Suite
+All 57 mathematical, deep learning, traditional rPPG, cloud data pipeline, multi-device authentication, and clinical validation tests execute with a 100% pass rate:
 ```powershell
 # In workspace root:
 $env:PYTHONPATH="backend"
@@ -145,22 +147,22 @@ backend\.venv\Scripts\pytest -q backend\tests
 ```powershell
 # In workspace root:
 $env:PYTHONPATH="backend"
-backend\.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+backend\.venv\Scripts\uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-Open your browser to: `http://127.0.0.1:8000/app/index.html`.
+Open your browser to: `http://localhost:8000/app/index.html` (or `http://<LAN_IP>:8000/app/index.html` on your network).
 * Default credentials: `demo_researcher@fyp.edu` / `ResearchPassword123!`
 * Explore the **Multi-Algorithm Benchmark** tab to compare POS, CHROM, GREEN, ICA, and PhysNet.
 * Explore the **Deep Learning & Training Lab** tab to trigger real PhysNet training runs and ONNX exports.
 * Open the **50-Subject Cohort Validation** tab to inspect Bland-Altman agreement plots and ISO 81060-2 compliance metrics!
 
-### 3.3 Launching the Flutter Mobile Application (Android / iOS)
+### 3.4 Launching the Flutter Mobile Application (Android / iOS)
 ```powershell
 cd mobile
 flutter run
 ```
 * Supports front camera video capture, cloud sync, real-time waveform inspection, and the dedicated **Biomedical Research Lab** screen accessible via the flask/biotech icon in the top AppBar.
 
-### 3.4 Zero-Budget Remote Deep Learning & Cloud Dataset Acquisition
+### 3.5 Zero-Budget Remote Deep Learning & Cloud Dataset Acquisition
 Execute dataset acquisition and GPU-intensive training without local hardware burden or cloud cost:
 * **Google Colab Cloud Dataset Acquisition:** Open [`notebooks/cloud_dataset_acquisition.ipynb`](file:///d:/BME/FYP/notebooks/cloud_dataset_acquisition.ipynb) to stage and download rPPG benchmark datasets directly into your 5 TB Google Drive (`RPPG_FYP/01_RAW_DATASETS/`).
 * **Google Colab GPU Training:** Open [`notebooks/colab_training_pipeline.ipynb`](file:///d:/BME/FYP/notebooks/colab_training_pipeline.ipynb) for free NVIDIA Tesla T4 execution with automatic Google Drive checkpoint recovery.

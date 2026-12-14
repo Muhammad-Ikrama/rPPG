@@ -1,5 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/measurement_provider.dart';
 import '../../services/api_service.dart';
 import '../theme.dart';
 
@@ -13,14 +15,14 @@ class ResearchScreen extends StatefulWidget {
 class _ResearchScreenState extends State<ResearchScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final ApiService _api = ApiService();
+  late final ApiService _api;
 
   bool _isLoading = false;
   String? _errorMessage;
 
   // Comparison state
   Map<String, dynamic>? _compareResults;
-  double _refHr = 72.0;
+  final double _refHr = 72.0;
 
   // DL experiments state
   List<dynamic> _experiments = [];
@@ -36,6 +38,7 @@ class _ResearchScreenState extends State<ResearchScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _api = context.read<MeasurementProvider>().apiService;
     _initAndLoad();
   }
 

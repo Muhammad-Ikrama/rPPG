@@ -53,12 +53,20 @@ class ProcessingScreen extends StatelessWidget {
               if (provider.errorMessage != null) ...[
                 const SizedBox(height: 24),
                 Text(
-                  'Error: ${provider.errorMessage}',
+                  'Notice: ${provider.errorMessage}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: BiomedicalTheme.accentRose, fontSize: 13),
+                  style: const TextStyle(color: BiomedicalTheme.accentAmber, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
-                ElevatedButton(
+                ElevatedButton.icon(
+                  onPressed: () => provider.runExhibitionDemo(),
+                  icon: const Icon(Icons.flash_on, color: BiomedicalTheme.primaryNavy),
+                  style: ElevatedButton.styleFrom(backgroundColor: BiomedicalTheme.accentTeal),
+                  label: const Text('Run On-Device Fail-Safe POS Estimation',
+                      style: TextStyle(color: BiomedicalTheme.primaryNavy, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
                   onPressed: () {
                     Navigator.pushAndRemoveUntil(
                       context,

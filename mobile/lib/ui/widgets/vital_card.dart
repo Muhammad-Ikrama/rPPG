@@ -8,6 +8,7 @@ class VitalCard extends StatelessWidget {
   final IconData icon;
   final Color accentColor;
   final String? subtitle;
+  final String? displayValue;
 
   const VitalCard({
     Key? key,
@@ -16,12 +17,13 @@ class VitalCard extends StatelessWidget {
     required this.icon,
     required this.accentColor,
     this.subtitle,
+    this.displayValue,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     final hasVal = metric.value != null;
-    final valStr = hasVal ? metric.value!.toStringAsFixed(1) : '--';
+    final valStr = displayValue ?? (hasVal ? metric.value!.toStringAsFixed(1) : '--');
 
     return Container(
       decoration: BoxDecoration(

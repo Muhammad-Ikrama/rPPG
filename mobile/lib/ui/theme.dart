@@ -29,7 +29,7 @@ class BiomedicalTheme {
           fontWeight: FontWeight.w700,
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: cardNavy,
         elevation: 4,
         shape: RoundedRectangleBorder(

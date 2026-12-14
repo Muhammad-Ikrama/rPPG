@@ -7,15 +7,15 @@ services:
     container_name: rppg_postgres_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword2026
-      POSTGRES_DB: rppg_db
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rppg_local_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-rppg_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d rppg_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rppg_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -27,12 +27,15 @@ services:
       dockerfile: Dockerfile
     container_name: rppg_backend
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword2026@db:5432/rppg_db
-      JWT_SECRET_KEY: bme_fyp_super_secure_rppg_jwt_secret_key_2026_!
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:rppg_local_dev_password@db:5432/rppg_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in environment or .env before starting Docker}
       STORAGE_DIR: /app/storage/videos
       REPORTS_DIR: /app/storage/reports
-      VIDEO_RETENTION_DAYS: 7
+      VIDEO_RETENTION_DAYS: ${VIDEO_RETENTION_DAYS:-30}
     ports:
       - "8000:8000"
     volumes:

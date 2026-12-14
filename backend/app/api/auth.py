@@ -189,6 +189,9 @@ async def login_oauth_form(
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="User account is disabled")
+
     return await _issue_device_tokens(db=db, user=user, platform="oauth2_form")
 
 

@@ -1,0 +1,24 @@
+{
+  "model_file": "rppg_physnet_unified.pt",
+  "version": "v2",
+  "architecture": "PhysNet-3DCNN (Continual Unified v2)",
+  "datasets_lineage": [
+    "MMPD",
+    "UBFC-rPPG",
+    "VIPL-HR"
+  ],
+  "best_val_loss": 1.1177,
+  "vipl_hr_full_video_test": {
+    "n_videos": 80,
+    "n_unseen_subjects": 16,
+    "mae_bpm": 12.122,
+    "rmse_bpm": 19.515,
+    "pearson_r": 0.6221,
+    "bias_bpm": -4.724,
+    "loa_lower_bpm": -41.837,
+    "loa_upper_bpm": 32.388
+  },
+  "train_subjects_count": 75,
+  "val_subjects_count": 16,
+  "test_subjects_count": 16
+}

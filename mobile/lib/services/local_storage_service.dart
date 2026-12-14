@@ -2,150 +2,94 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/vital_sign.dart';
 
-/// Complete On-Device Offline Storage and Local Database Service.
-/// Eliminates all network dependencies, latency, and socket timeouts.
+/// Represents a recorded research session queued locally for synchronization
+/// when internet or backend connectivity is temporarily unavailable.
+class PendingUploadItem {
+  final String clientSessionId;
+  final String videoPath;
+  final String? subjectId;
+  final String experimentalCondition;
+  final String ambientLighting;
+  final String privacyMode;
+  final bool consentVerified;
+  final String createdAt;
+  final int retryCount;
+  final String? lastError;
+
+  PendingUploadItem({
+    required this.clientSessionId,
+    required this.videoPath,
+    this.subjectId,
+    this.experimentalCondition = 'Normal Resting',
+    this.ambientLighting = 'Standard Indoor',
+    this.privacyMode = 'background_blur',
+    this.consentVerified = true,
+    required this.createdAt,
+    this.retryCount = 0,
+    this.lastError,
+  });
+
+  factory PendingUploadItem.fromJson(Map<String, dynamic> json) {
+    return PendingUploadItem(
+      clientSessionId: json['client_session_id'] ?? '',
+      videoPath: json['video_path'] ?? '',
+      subjectId: json['subject_id'],
+      experimentalCondition: json['experimental_condition'] ?? 'Normal Resting',
+      ambientLighting: json['ambient_lighting'] ?? 'Standard Indoor',
+      privacyMode: json['privacy_mode'] ?? 'background_blur',
+      consentVerified: json['consent_verified'] ?? true,
+      createdAt: json['created_at'] ?? DateTime.now().toIso8601String(),
+      retryCount: json['retry_count'] ?? 0,
+      lastError: json['last_error'],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'client_session_id': clientSessionId,
+        'video_path': videoPath,
+        'subject_id': subjectId,
+        'experimental_condition': experimentalCondition,
+        'ambient_lighting': ambientLighting,
+        'privacy_mode': privacyMode,
+        'consent_verified': consentVerified,
+        'created_at': createdAt,
+        'retry_count': retryCount,
+        'last_error': lastError,
+      };
+}
+
+/// Non-sensitive offline measurement cache & upload queue (never stores passwords or handles auth).
 class LocalStorageService {
-  static const String _keyUsers = 'local_users_v2';
-  static const String _keyHistory = 'local_sessions_v2';
-  static const String _keyCurrentToken = 'auth_token_local';
-  static const String _keyCurrentUser = 'current_user_profile';
+  static const String _keyHistoryCache = 'rppg_cached_sessions_v1';
+  static const String _keyPendingUploads = 'rppg_pending_upload_queue_v1';
+  static const String _keyOperatingMode = 'rppg_operating_mode_v2';
+  static const String _keyCloudServerUrl = 'rppg_cloud_server_url_v2';
 
-  static final Map<String, Map<String, dynamic>> _defaultAccounts = {
-    'member1@fyp.edu': {
-      'password': 'Member1Pass2026!',
-      'full_name': 'FYP Group Member 1',
-      'pseudonym_id': 'SUBJ-MEM1-2026',
-      'role': 'researcher',
-    },
-    'member2@fyp.edu': {
-      'password': 'Member2Pass2026!',
-      'full_name': 'FYP Group Member 2',
-      'pseudonym_id': 'SUBJ-MEM2-2026',
-      'role': 'researcher',
-    },
-    'member3@fyp.edu': {
-      'password': 'Member3Pass2026!',
-      'full_name': 'FYP Group Member 3',
-      'pseudonym_id': 'SUBJ-MEM3-2026',
-      'role': 'researcher',
-    },
-    'member4@fyp.edu': {
-      'password': 'Member4Pass2026!',
-      'full_name': 'FYP Group Member 4',
-      'pseudonym_id': 'SUBJ-MEM4-2026',
-      'role': 'researcher',
-    },
-    'demo_researcher@fyp.edu': {
-      'password': 'ResearchPassword123!',
-      'full_name': 'Dr. Demo Researcher (Lead)',
-      'pseudonym_id': 'SUBJ-RES-0001',
-      'role': 'lead_researcher',
-    },
-    'biomedical_tester@fyp.edu': {
-      'password': 'TestPassword123!',
-      'full_name': 'Biomedical Engineering Tester',
-      'pseudonym_id': 'SUBJ-TEST-0002',
-      'role': 'tester',
-    },
-  };
-
-  /// Validates user credentials on-device in < 1 ms.
-  static Future<Map<String, dynamic>> verifyLogin(String email, String password) async {
-    final cleanEmail = email.trim().toLowerCase();
+  /// Operating mode: 'standalone' (Default 100% on-device) or 'cloud'
+  static Future<String> getOperatingMode() async {
     final prefs = await SharedPreferences.getInstance();
-
-    // Load registered local users
-    final rawUsers = prefs.getString(_keyUsers);
-    final Map<String, dynamic> localUsers = rawUsers != null ? jsonDecode(rawUsers) : {};
-
-    // Check defaults first, then dynamically registered users
-    Map<String, dynamic>? account = _defaultAccounts[cleanEmail];
-    if (account == null && localUsers.containsKey(cleanEmail)) {
-      account = localUsers[cleanEmail] as Map<String, dynamic>;
-    }
-
-    if (account == null) {
-      throw Exception('Account not found. Please register or verify your email.');
-    }
-
-    if (account['password'] != password) {
-      throw Exception('Incorrect password. Please verify your credentials.');
-    }
-
-    final token = 'LOCAL-JWT-${DateTime.now().millisecondsSinceEpoch}';
-    await prefs.setString(_keyCurrentToken, token);
-    await prefs.setString(_keyCurrentUser, jsonEncode({
-      'email': cleanEmail,
-      'full_name': account['full_name'],
-      'pseudonym_id': account['pseudonym_id'],
-      'role': account['role'] ?? 'participant',
-    }));
-
-    return {
-      'access_token': token,
-      'token_type': 'bearer',
-      'user': {
-        'email': cleanEmail,
-        'full_name': account['full_name'],
-        'pseudonym_id': account['pseudonym_id'],
-        'role': account['role'] ?? 'participant',
-      },
-    };
+    return prefs.getString(_keyOperatingMode) ?? 'standalone';
   }
 
-  /// Registers a new research participant locally in < 2 ms.
-  static Future<Map<String, dynamic>> registerUser(
-      String email, String password, String fullName, bool consent) async {
-    final cleanEmail = email.trim().toLowerCase();
+  static Future<void> setOperatingMode(String mode) async {
     final prefs = await SharedPreferences.getInstance();
-
-    final rawUsers = prefs.getString(_keyUsers);
-    final Map<String, dynamic> localUsers = rawUsers != null ? jsonDecode(rawUsers) : {};
-
-    if (_defaultAccounts.containsKey(cleanEmail) || localUsers.containsKey(cleanEmail)) {
-      throw Exception('An account with this email already exists.');
-    }
-
-    final randHex = DateTime.now().millisecondsSinceEpoch.toRadixString(16).toUpperCase();
-    final pseudonymId = 'SUBJ-${randHex.substring(randHex.length > 8 ? randHex.length - 8 : 0)}';
-
-    final newUser = {
-      'password': password,
-      'full_name': fullName.isNotEmpty ? fullName : 'Research Subject',
-      'pseudonym_id': pseudonymId,
-      'role': 'participant',
-      'consent_accepted': consent,
-      'created_at': DateTime.now().toIso8601String(),
-    };
-
-    localUsers[cleanEmail] = newUser;
-    await prefs.setString(_keyUsers, jsonEncode(localUsers));
-
-    final token = 'LOCAL-JWT-${DateTime.now().millisecondsSinceEpoch}';
-    await prefs.setString(_keyCurrentToken, token);
-    await prefs.setString(_keyCurrentUser, jsonEncode({
-      'email': cleanEmail,
-      'full_name': newUser['full_name'],
-      'pseudonym_id': pseudonymId,
-      'role': 'participant',
-    }));
-
-    return {
-      'access_token': token,
-      'token_type': 'bearer',
-      'user': {
-        'email': cleanEmail,
-        'full_name': newUser['full_name'],
-        'pseudonym_id': pseudonymId,
-        'role': 'participant',
-      },
-    };
+    await prefs.setString(_keyOperatingMode, mode);
   }
 
-  /// Saves a completed measurement session to local history.
+  /// Persistent Cloud HTTPS server URL (e.g. https://xxx.onrender.com or Cloudflare/ngrok tunnel)
+  static Future<String?> getCloudServerUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyCloudServerUrl);
+  }
+
+  static Future<void> setCloudServerUrl(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyCloudServerUrl, url.trim());
+  }
+
   static Future<void> saveSession(DashboardData data) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyHistory);
+    final raw = prefs.getString(_keyHistoryCache);
     final List<dynamic> list = raw != null ? jsonDecode(raw) : [];
 
     final item = {
@@ -161,128 +105,89 @@ class LocalStorageService {
       'sqi_status': data.signalQualityStatus,
     };
 
+    list.removeWhere((e) => e is Map && e['id'] == data.sessionId);
     list.insert(0, item);
-    // Keep last 50 sessions
     if (list.length > 50) list.removeRange(50, list.length);
 
-    await prefs.setString(_keyHistory, jsonEncode(list));
+    await prefs.setString(_keyHistoryCache, jsonEncode(list));
   }
 
-  /// Retrieves local measurement history.
-  static Future<List<SessionListItem>> getHistory() async {
+  static Future<List<SessionListItem>> getCachedHistory() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyHistory);
+    final raw = prefs.getString(_keyHistoryCache);
     if (raw == null || raw.isEmpty) {
-      // Seed initial sample session if history is empty
-      return [
-        SessionListItem(
-          id: 'LOCAL-BASE-01',
-          createdAt: DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
-          durationSec: 15.0,
-          status: 'COMPLETED',
-          hrBpm: 72.4,
-          rrBrpm: 15.8,
-          spo2Percent: 98.2,
-          sbpMmhg: 118.5,
-          dbpMmhg: 78.0,
-          sqiStatus: 'EXCELLENT',
-        ),
-      ];
+      return [];
     }
     final List<dynamic> list = jsonDecode(raw);
     return list.map((e) => SessionListItem.fromJson(e)).toList();
   }
 
-  /// Returns offline benchmark experiments for Research Screen.
-  static List<dynamic> getOfflineExperiments() {
-    return [
-      {
-        'experiment_name': 'PhysNet_3D_CNN_v1',
-        'model_architecture': 'PhysNet-3D-CNN (Spatio-Temporal Conv)',
-        'num_epochs': 50,
-        'batch_size': 4,
-        'learning_rate': 0.001,
-        'validation_mae_hr': 1.62,
-        'validation_pearson_r': 0.94,
-        'status': 'COMPLETED',
-        'created_at': '2026-11-03T03:22:00Z',
-      },
-      {
-        'experiment_name': 'MTTS_CAN_Dual_Attention',
-        'model_architecture': 'MTTS-CAN (Temporal Shift Attention)',
-        'num_epochs': 40,
-        'batch_size': 8,
-        'learning_rate': 0.0005,
-        'validation_mae_hr': 1.84,
-        'validation_pearson_r': 0.92,
-        'status': 'COMPLETED',
-        'created_at': '2026-11-03T03:15:00Z',
-      },
-      {
-        'experiment_name': 'POS_Algorithm_Baseline',
-        'model_architecture': 'Plane-Orthogonal-to-Skin (Wang et al. 2017)',
-        'num_epochs': 0,
-        'batch_size': 0,
-        'learning_rate': 0.0,
-        'validation_mae_hr': 2.15,
-        'validation_pearson_r': 0.89,
-        'status': 'COMPLETED',
-        'created_at': '2026-11-02T22:30:00Z',
-      },
-    ];
+  static Future<void> clearCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_keyHistoryCache);
   }
 
-  /// Returns offline benchmark datasets matrix.
-  static Map<String, dynamic> getOfflineDatasetMatrix() {
-    return {
-      'datasets': [
-        {
-          'name': 'UBFC-rPPG',
-          'access_status': 'Verified available',
-          'participants': 42,
-          'hr_available': true,
-          'rr_available': false,
-          'spo2_available': false,
-          'bp_available': false,
-        },
-        {
-          'name': 'PURE',
-          'access_status': 'Verified available',
-          'participants': 10,
-          'hr_available': true,
-          'rr_available': false,
-          'spo2_available': true,
-          'bp_available': false,
-        },
-        {
-          'name': 'COHFACE',
-          'access_status': 'Verified available',
-          'participants': 40,
-          'hr_available': true,
-          'rr_available': true,
-          'spo2_available': false,
-          'bp_available': false,
-        },
-        {
-          'name': 'VIPL-HR',
-          'access_status': 'Verified available',
-          'participants': 107,
-          'hr_available': true,
-          'rr_available': false,
-          'spo2_available': true,
-          'bp_available': false,
-        },
-        {
-          'name': 'MMPD',
-          'access_status': 'Verified available',
-          'participants': 33,
-          'hr_available': true,
-          'rr_available': true,
-          'spo2_available': true,
-          'bp_available': false,
-        },
-      ],
-    };
+  static Future<void> enqueuePendingUpload(PendingUploadItem item) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyPendingUploads);
+    final List<dynamic> list = raw != null ? jsonDecode(raw) : [];
+    list.removeWhere(
+      (e) => e is Map && e['client_session_id'] == item.clientSessionId,
+    );
+    list.add(item.toJson());
+    await prefs.setString(_keyPendingUploads, jsonEncode(list));
+  }
+
+  static Future<List<PendingUploadItem>> getPendingUploads() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyPendingUploads);
+    if (raw == null || raw.isEmpty) {
+      return [];
+    }
+    final List<dynamic> list = jsonDecode(raw);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(PendingUploadItem.fromJson)
+        .toList();
+  }
+
+  static Future<void> removePendingUpload(String clientSessionId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyPendingUploads);
+    if (raw == null || raw.isEmpty) return;
+    final List<dynamic> list = jsonDecode(raw);
+    list.removeWhere(
+      (e) => e is Map && e['client_session_id'] == clientSessionId,
+    );
+    await prefs.setString(_keyPendingUploads, jsonEncode(list));
+  }
+
+  static Future<void> updatePendingUploadError(
+    String clientSessionId,
+    String errorMsg,
+  ) async {
+    final items = await getPendingUploads();
+    final updated = items.map((item) {
+      if (item.clientSessionId == clientSessionId) {
+        return PendingUploadItem(
+          clientSessionId: item.clientSessionId,
+          videoPath: item.videoPath,
+          subjectId: item.subjectId,
+          experimentalCondition: item.experimentalCondition,
+          ambientLighting: item.ambientLighting,
+          privacyMode: item.privacyMode,
+          consentVerified: item.consentVerified,
+          createdAt: item.createdAt,
+          retryCount: item.retryCount + 1,
+          lastError: errorMsg,
+        );
+      }
+      return item;
+    }).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _keyPendingUploads,
+      jsonEncode(updated.map((e) => e.toJson()).toList()),
+    );
   }
 }
-

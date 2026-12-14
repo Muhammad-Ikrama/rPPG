@@ -3,6 +3,7 @@ Measurement Sessions, Dual-Channel Data Collection, Video Processing, and Vital 
 """
 
 from typing import List, Optional, Dict, Any
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -154,16 +155,21 @@ def _build_dashboard_payload(
     )
 
 
-async def execute_rppg_pipeline_async(session_id: str, video_path: str):
+async def execute_rppg_pipeline_async(
+    session_id: str,
+    video_path: str,
+    privacy_mode: str = "background_blur",
+):
     """
     Background worker executing the complete biomedical rPPG pipeline:
     1. Video frame decoding and frame-drop / effective FPS analysis.
     2. Computer vision face detection & anatomical ROI extraction (Forehead + Cheeks).
-    3. Face presence & ROI quality gating (never fabricates readings without face signal).
-    4. Mathematical Plane-Orthogonal-to-Skin (POS) rPPG extraction.
-    5. Independent HR, RR, SpO2 (experimental), and BP (experimental) pathways.
-    6. Composite Signal Quality Index (SQI) evaluation.
-    7. Atomic database upsert (preserving any pre-entered Channel B manual references).
+    3. Privacy-preserving background masking (preserving 100% raw ROI pixels).
+    4. Face presence & ROI quality gating (never fabricates readings without face signal).
+    5. Mathematical Plane-Orthogonal-to-Skin (POS) rPPG extraction.
+    6. Independent HR, RR, SpO2 (experimental), and BP (experimental) pathways.
+    7. Composite Signal Quality Index (SQI) evaluation.
+    8. Atomic database upsert (preserving any pre-entered Channel B manual references).
     """
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(MeasurementSession).where(MeasurementSession.id == session_id))
@@ -193,6 +199,22 @@ async def execute_rppg_pipeline_async(session_id: str, video_path: str):
             # Step 2: Facial ROI extraction
             roi_extractor = FaceROIExtractor()
             rgb_signals, diagnostics = roi_extractor.process_video_frames(frames)
+
+            # Step 2b: Generate privacy-protected video output if requested
+            if privacy_mode in ("background_blur", "roi_only"):
+                masked_frames = roi_extractor.apply_privacy_to_frames(
+                    frames,
+                    mode=privacy_mode,
+                    diagnostics=diagnostics,
+                )
+                priv_info = VideoStorageService.save_privacy_processed_video(
+                    session_id,
+                    masked_frames,
+                    fps=fps,
+                    mode=privacy_mode,
+                )
+                if priv_info:
+                    session_obj.camera_type = f"front_camera_privacy_{privacy_mode}"
 
             detected_frames = sum(1 for d in diagnostics if d.get("face_detected") and d.get("skin_pixels", 0) > 20)
             valid_face_ratio = detected_frames / max(1, len(diagnostics))
@@ -313,6 +335,11 @@ async def create_measurement_session(
         )
         existing = dup_res.scalars().first()
         if existing:
+            if existing.user_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="client_session_id belongs to another researcher account.",
+                )
             return SessionResponse(
                 session_id=existing.id,
                 session_code=existing.session_code,
@@ -329,7 +356,8 @@ async def create_measurement_session(
     if payload.subject_id:
         subj_res = await db.execute(
             select(Subject).where(
-                or_(Subject.id == payload.subject_id, Subject.subject_code == payload.subject_id)
+                or_(Subject.id == payload.subject_id, Subject.subject_code == payload.subject_id),
+                or_(Subject.created_by_user_id == current_user.id, Subject.created_by_user_id.is_(None)),
             )
         )
         subject_obj = subj_res.scalars().first()
@@ -406,11 +434,14 @@ async def upload_video(
     background_tasks: BackgroundTasks,
     video: UploadFile = File(...),
     ended_at: Optional[datetime] = Form(None),
+    privacy_mode: str = Form("background_blur"),
+    overwrite: bool = Form(False),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Channel A: Uploads facial video and dispatches background rPPG execution.
+    Supports duplicate SHA-256 idempotency and accidental overwrite protection.
     """
     result = await db.execute(
         select(MeasurementSession).where(
@@ -425,6 +456,25 @@ async def upload_video(
     if len(content) < 1000:
         raise HTTPException(status_code=400, detail="Uploaded video file is too small or empty")
 
+    incoming_sha256 = hashlib.sha256(content).hexdigest()
+    if session_obj.video_sha256:
+        if session_obj.video_sha256 == incoming_sha256 and session_obj.status in ("QUEUED", "PROCESSING", "COMPLETED"):
+            return {
+                "session_id": session_id,
+                "session_code": session_obj.session_code,
+                "status": session_obj.status,
+                "filename": session_obj.video_filename,
+                "size_bytes": session_obj.video_size_bytes,
+                "sha256": session_obj.video_sha256,
+                "is_duplicate_upload": True,
+                "message": "Identical video already uploaded for this session (idempotent retry).",
+            }
+        if not overwrite and session_obj.status in ("PROCESSING", "COMPLETED"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Session already contains a recorded video. Pass overwrite=true to replace.",
+            )
+
     storage_info = await VideoStorageService.save_upload(session_id, content, video.filename or "facial_video.mp4")
 
     session_obj.video_filename = storage_info["filename"]
@@ -437,7 +487,12 @@ async def upload_video(
     session_obj.error_message = None
     await db.commit()
 
-    background_tasks.add_task(execute_rppg_pipeline_async, session_id, storage_info["storage_path"])
+    background_tasks.add_task(
+        execute_rppg_pipeline_async,
+        session_id,
+        storage_info["storage_path"],
+        privacy_mode,
+    )
 
     return {
         "session_id": session_id,
@@ -446,6 +501,8 @@ async def upload_video(
         "filename": storage_info["filename"],
         "size_bytes": storage_info["size_bytes"],
         "sha256": storage_info["sha256"],
+        "privacy_mode": privacy_mode,
+        "is_duplicate_upload": False,
         "message": "Video uploaded successfully. rPPG analysis dispatched.",
     }
 

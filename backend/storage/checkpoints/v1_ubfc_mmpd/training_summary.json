@@ -1,0 +1,41 @@
+{
+  "model_file": "rppg_physnet_unified.pt",
+  "architecture": "PhysNet-3DCNN (Unified Multi-Dataset)",
+  "datasets_trained": [
+    "MMPD",
+    "UBFC-rPPG"
+  ],
+  "best_val_loss": 0.6011,
+  "overall_full_video_test": {
+    "n_videos": 12,
+    "mae_bpm": 1.889,
+    "rmse_bpm": 3.686,
+    "pearson_r": 0.9849,
+    "bias_bpm": 1.744,
+    "loa_lower_bpm": -4.621,
+    "loa_upper_bpm": 8.108
+  },
+  "per_dataset_full_video_test": {
+    "MMPD": {
+      "n_videos": 5,
+      "mae_bpm": 2.285,
+      "rmse_bpm": 3.516,
+      "pearson_r": 0.9713,
+      "bias_bpm": 2.109,
+      "loa_lower_bpm": -3.403,
+      "loa_upper_bpm": 7.622
+    },
+    "UBFC-rPPG": {
+      "n_videos": 7,
+      "mae_bpm": 1.607,
+      "rmse_bpm": 3.803,
+      "pearson_r": 0.9805,
+      "bias_bpm": 1.483,
+      "loa_lower_bpm": -5.381,
+      "loa_upper_bpm": 8.346
+    }
+  },
+  "train_subjects_count": 52,
+  "val_subjects_count": 11,
+  "test_subjects_count": 12
+}
