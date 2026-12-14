@@ -12,11 +12,18 @@ from pydantic import BaseModel, Field
 
 from app.models_dl.physnet import PhysNet
 from app.models_dl.trainer import PhysNetTrainer, ModelExperimentTracker
+from app.models_dl.inference import UnifiedPhysNetInference
 from app.rppg.multi_algorithm_runner import run_traditional_comparison
 from app.rppg.hr_estimation import estimate_heart_rate
 
 router = APIRouter(prefix="/models", tags=["Deep Learning & Experiments"])
 tracker = ModelExperimentTracker()
+
+
+@router.get("/active", response_model=Dict[str, Any])
+async def get_active_unified_model():
+    """Returns metadata and validation results for the active production unified PhysNet model."""
+    return UnifiedPhysNetInference.get_instance().get_model_info()
 
 
 class TrainExperimentRequest(BaseModel):
@@ -90,43 +97,20 @@ async def compare_all_algorithms(payload: DeepLearningCompareRequest):
         reference_hr_bpm=payload.reference_hr_bpm,
     )
 
-    # 2. Run PhysNet inference
-    n_frames = len(rgb_arr)
+    # 2. Run Unified Production PhysNet 3D-CNN inference
     dl_status = "PENDING_CHECKPOINT"
     dl_hr = None
     dl_confidence = 0.0
     dl_error = None
     dl_waveform: List[float] = []
-
-    # Check if a trained checkpoint exists
-    experiments = tracker.list_experiments()
     latest_checkpoint = None
-    for exp in reversed(experiments):
-        ckpt = exp.get("artifacts", {}).get("checkpoint_path")
-        if ckpt and os.path.exists(ckpt):
-            latest_checkpoint = ckpt
-            break
 
     t_dl0 = time.perf_counter()
     dl_elapsed_ms = 0.0
     try:
-        model = PhysNet(in_channels=3, base_channels=8)
-        if latest_checkpoint:
-            checkpoint = torch.load(latest_checkpoint, map_location="cpu")
-            model.load_state_dict(checkpoint["model_state_dict"])
-            dl_status = "TRAINED_INFERENCE"
-        else:
-            dl_status = "INITIALIZED_UNWEIGHTED"
-
-        model.eval()
-
-        # Construct spatio-temporal video volume from spatial RGB traces: (1, 3, T, 32, 32)
-        spatial_patch = np.tile(rgb_arr.T[:, :, np.newaxis, np.newaxis], (1, 1, 32, 32))
-        patch_tensor = torch.tensor(spatial_patch, dtype=torch.float32).unsqueeze(0)
-
-        with torch.no_grad():
-            dl_waveform_tensor = model(patch_tensor).squeeze(0)
-            dl_waveform_np = dl_waveform_tensor.cpu().numpy()
+        engine = UnifiedPhysNetInference.get_instance()
+        latest_checkpoint = engine.checkpoint_path
+        dl_waveform_np, dl_status = engine.predict_from_rgb_trace(rgb_arr)
 
         dl_elapsed_ms = (time.perf_counter() - t_dl0) * 1000.0
         hr_res = estimate_heart_rate(dl_waveform_np, fps=payload.fps)

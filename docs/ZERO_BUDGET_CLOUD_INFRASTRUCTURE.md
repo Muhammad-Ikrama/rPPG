@@ -70,6 +70,10 @@ Google Colab provides on-demand interactive GPU kernels with zero setup.
 * **System RAM:** 12.7 GB (Standard) or up to 25 GB (High-RAM allocation).
 * **Cost:** **$0.00 (Free Tier)**.
 * **Session Lifespan:** Maximum 12 hours total execution; idle timeout occurs after 30–90 minutes of browser disconnect.
+* **Reference Notebooks:**
+  - Training Pipeline: [`notebooks/colab_training_pipeline.ipynb`](file:///d:/BME/FYP/notebooks/colab_training_pipeline.ipynb)
+  - Dataset Ingestion: [`notebooks/cloud_dataset_acquisition.ipynb`](file:///d:/BME/FYP/notebooks/cloud_dataset_acquisition.ipynb)
+  - Cloud APK Builder: [`notebooks/build_flutter_apk_colab.ipynb`](file:///d:/BME/FYP/notebooks/build_flutter_apk_colab.ipynb)
 
 ### 3.2 Google Drive Storage Synchronization
 Because Colab ephemeral disks are wiped on session termination, Google Drive (15 GB free tier) serves as the persistent checkpoint and experiment registry archive:
@@ -117,6 +121,7 @@ Kaggle is the primary engine for multi-epoch training runs, hyperparameter sweep
 * **Quota:** **30 hours per week of GPU time (100% Free)**.
 * **Session Lifespan:** 9 hours for interactive sessions; 12 hours for background "Save & Run All" commits.
 * **Disk Space:** 20 GB ephemeral scratch disk (`/kaggle/working`) + 73 GB read-only input mount (`/kaggle/input`).
+* **Reference Notebook:** [`notebooks/kaggle_training_pipeline.ipynb`](file:///d:/BME/FYP/notebooks/kaggle_training_pipeline.ipynb)
 
 ### 4.2 Dataset Mounting Strategy
 Public benchmark datasets (e.g. UBFC-rPPG, PURE) are imported directly from public Kaggle Datasets into `/kaggle/input/` without consuming local bandwidth or personal cloud storage:

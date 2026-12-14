@@ -4,17 +4,32 @@ Pydantic Schemas for Multi-Device Authentication and User Management.
 
 from typing import Optional, List
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str = Field(..., min_length=6)
-    full_name: Optional[str] = None
+    password: str = Field(..., min_length=6, max_length=72)
+    full_name: Optional[str] = Field(default=None, max_length=255)
     consent_accepted: bool = Field(..., description="User biometric consent confirmation")
     device_id: Optional[str] = Field(default=None, max_length=128)
     device_name: Optional[str] = Field(default=None, max_length=255)
     platform: Optional[str] = Field(default="android", max_length=64)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_not_blank(cls, v: str) -> str:
+        if not v or not v.strip() or len(v.strip()) < 6:
+            raise ValueError("Password must be at least 6 non-whitespace characters.")
+        return v
+
+    @field_validator("full_name")
+    @classmethod
+    def clean_full_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped if stripped else None
 
 
 class UserLogin(BaseModel):

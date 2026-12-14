@@ -21,7 +21,7 @@ from torch.utils.data import DataLoader
 
 from app.models_dl.physnet import PhysNet
 from app.models_dl.losses import NegativePearsonLoss, CompositeRPPGLoss
-from app.models_dl.dataset import create_partitioned_dataloaders
+from app.models_dl.dataset import create_partitioned_dataloaders, create_real_dataloaders
 
 
 class ModelExperimentTracker:
@@ -148,9 +148,15 @@ class PhysNetTrainer:
         random_seed: int = 42,
         resume_checkpoint: Optional[str] = None,
         backup_dir: Optional[str] = None,
+        dataset_root: Optional[str] = None,
+        cache_dir: str = "./storage/cached_clips",
+        sequence_length: int = 64,
+        spatial_size: int = 32,
     ) -> Dict[str, Any]:
         """
         Executes a genuine end-to-end training and evaluation experiment.
+        When `dataset_root` is provided (e.g. `/kaggle/input`), auto-discovers and trains
+        on real rPPG datasets (UBFC-rPPG, MMPD, PURE, COHFACE, or custom video+label pairs).
         Supports resume after disconnection (Google Colab / Kaggle 12h/9h runtime caps)
         and atomic backup to Google Drive or persistent storage.
         """
@@ -177,11 +183,23 @@ class PhysNetTrainer:
             exp_id = ckpt.get("experiment_id", exp_id)
             history = ckpt.get("history", [])
 
-        train_loader, val_loader, test_loader, partitions = create_partitioned_dataloaders(
-            num_subjects=num_subjects,
-            batch_size=batch_size,
-            random_seed=random_seed,
-        )
+        if dataset_root:
+            train_loader, val_loader, test_loader, partitions = create_real_dataloaders(
+                dataset_root=dataset_root,
+                cache_dir=cache_dir,
+                sequence_length=sequence_length,
+                spatial_size=spatial_size,
+                batch_size=batch_size,
+                random_seed=random_seed,
+            )
+        else:
+            train_loader, val_loader, test_loader, partitions = create_partitioned_dataloaders(
+                num_subjects=num_subjects,
+                sequence_length=sequence_length,
+                spatial_size=spatial_size,
+                batch_size=batch_size,
+                random_seed=random_seed,
+            )
 
         for epoch in range(start_epoch, num_epochs + 1):
             t_epoch_start = time.time()
@@ -295,6 +313,10 @@ class PhysNetTrainer:
                 "onnx_exported": onnx_exported,
                 "onnx_path": onnx_path,
             },
+            "final_val_loss": round(best_val_loss, 4),
+            "test_loss": round(test_metrics["val_loss"], 4),
+            "best_checkpoint_path": best_checkpoint_path,
+            "onnx_export_path": onnx_path,
         }
 
         self.tracker.log_experiment(experiment_summary)

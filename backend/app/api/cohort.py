@@ -24,17 +24,17 @@ router = APIRouter(prefix="/cohort", tags=["Group Data Collection & Validation"]
 
 
 class ParticipantCreate(BaseModel):
-    participant_id: str = Field(..., example="SUBJ-001")
+    participant_id: str = Field(..., json_schema_extra={"example": "SUBJ-001"})
     age: Optional[int] = Field(None, ge=18, le=100)
-    gender: Optional[str] = Field(None, example="Female")
-    fitzpatrick_skin_type: Optional[int] = Field(None, ge=1, le=6, example=3)
+    gender: Optional[str] = Field(None, json_schema_extra={"example": "Female"})
+    fitzpatrick_skin_type: Optional[int] = Field(None, ge=1, le=6, json_schema_extra={"example": 3})
     consent_signed: bool = Field(..., description="Informed research consent acknowledgment")
     notes: Optional[str] = None
 
 
 class PairedRecordingCreate(BaseModel):
-    recording_id: str = Field(..., example="REC-001")
-    participant_id: str = Field(..., example="SUBJ-001")
+    recording_id: str = Field(..., json_schema_extra={"example": "REC-001"})
+    participant_id: str = Field(..., json_schema_extra={"example": "SUBJ-001"})
     duration_sec: float = Field(default=15.0, ge=5.0)
     fps: float = Field(default=30.0, gt=0)
     resolution: str = Field(default="1920x1080")

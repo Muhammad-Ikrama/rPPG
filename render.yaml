@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: rppg-vital-signs-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "30"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rppg-postgres-db
+          property: connectionString
+      - key: STORAGE_DIR
+        value: /app/storage/videos
+      - key: MONITOR_IMAGES_DIR
+        value: /app/storage/monitor_images
+      - key: REPORTS_DIR
+        value: /app/storage/reports
+      - key: EXPERIMENTS_DIR
+        value: /app/storage/experiments
+      - key: CHECKPOINTS_DIR
+        value: /app/storage/checkpoints
+      - key: MODELS_CACHE_DIR
+        value: /app/storage/models
+      - key: GOOGLE_TOKEN_FILE
+        value: /app/storage/secrets/google_oauth_token.json
+      - key: CORS_ORIGINS_LIST
+        value: "*"
+    disk:
+      name: rppg-media-storage
+      mountPath: /app/storage
+      sizeGB: 10
+
+databases:
+  - name: rppg-postgres-db
+    plan: basic-256mb
+    databaseName: rppg_db
+    user: rppg_user

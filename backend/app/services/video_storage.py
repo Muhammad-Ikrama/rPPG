@@ -97,6 +97,43 @@ class VideoStorageService:
         return frames, meta
 
     @staticmethod
+    def save_privacy_processed_video(
+        session_id: str,
+        frames: List[np.ndarray],
+        fps: float,
+        mode: str = "background_blur",
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Encodes privacy-processed frames (background_blur or roi_only) to a clearly
+        distinguishable file name: vid_{session_id}_privacy_{mode}.mp4
+        """
+        if not frames:
+            return None
+        safe_mode = "roi_only" if mode == "roi_only" else "background_blur"
+        filename = f"vid_{session_id}_privacy_{safe_mode}.mp4"
+        storage_path = os.path.join(settings.STORAGE_DIR, filename)
+        h, w = frames[0].shape[:2]
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        writer = cv2.VideoWriter(storage_path, fourcc, max(5.0, float(fps)), (w, h))
+        if not writer.isOpened():
+            return None
+        for f in frames:
+            writer.write(f)
+        writer.release()
+
+        if not os.path.exists(storage_path):
+            return None
+        size_bytes = os.path.getsize(storage_path)
+        sha256 = compute_file_sha256(storage_path)
+        return {
+            "filename": filename,
+            "storage_path": storage_path,
+            "size_bytes": size_bytes,
+            "sha256": sha256,
+            "privacy_mode": safe_mode,
+        }
+
+    @staticmethod
     def delete_video_file(storage_path: str) -> bool:
         """Deletes video file securely upon retention expiration or user request."""
         if storage_path and os.path.exists(storage_path):

@@ -291,3 +291,85 @@ class FaceROIExtractor:
                 rgb_list.append(last_valid_rgb)
 
         return np.array(rgb_list, dtype=np.float64), diagnostics
+
+    def apply_privacy_mask_to_frame(
+        self,
+        bgr_frame: np.ndarray,
+        mode: str = "background_blur",
+        blur_ksize: int = 51,
+        frame_diag: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[np.ndarray, Dict[str, Any]]:
+        """
+        Applies privacy-preserving background masking while preserving 100% raw, unmodified
+        pixel intensities inside the physiological measurement ROIs (Forehead, Left Cheek, Right Cheek).
+
+        Modes:
+        - 'background_blur': Heavily blurs surrounding environment and unrelated background
+          while keeping facial ROI pixels bit-for-bit identical to the raw capture.
+        - 'roi_only': Excludes all background and non-ROI regions (zeroed out), retaining
+          only the raw Forehead, Left Cheek, and Right Cheek measurement zones.
+        - 'full_frame': Retains unmasked frame (when explicitly requested for comparison).
+        """
+        diag = frame_diag if frame_diag is not None else self.extract_from_frame(bgr_frame)
+        if mode == "full_frame":
+            return bgr_frame.copy(), diag
+
+        h, w = bgr_frame.shape[:2]
+        k = max(3, int(blur_ksize) | 1)
+
+        zones = diag.get("zones") or {}
+        roi_mask = np.zeros((h, w), dtype=np.uint8)
+        for z_name in ("forehead", "left_cheek", "right_cheek"):
+            rect = zones.get(z_name)
+            if rect and len(rect) == 4:
+                rx, ry, rw, rh = [int(v) for v in rect]
+                rx = max(0, min(rx, w - 1))
+                ry = max(0, min(ry, h - 1))
+                rw = max(1, min(rw, w - rx))
+                rh = max(1, min(rh, h - ry))
+                cv2.rectangle(roi_mask, (rx, ry), (rx + rw, ry + rh), 255, -1)
+
+        # Dilate by 3px collar so 3x3 morphological skin segmentation inside ROIs is bit-identical
+        collar_kernel = np.ones((7, 7), dtype=np.uint8)
+        roi_preserve_mask = cv2.dilate(roi_mask, collar_kernel, iterations=1)
+
+        if mode == "roi_only":
+            out = np.zeros_like(bgr_frame)
+            if np.any(roi_preserve_mask > 0):
+                out[roi_preserve_mask > 0] = bgr_frame[roi_preserve_mask > 0]
+            return out, diag
+
+        # Default: 'background_blur'
+        blurred = cv2.GaussianBlur(bgr_frame, (k, k), 0)
+        preserve_mask = roi_preserve_mask.copy()
+
+        # Also preserve the primary subject face bounding box so re-running face detection
+        # on the saved privacy video yields identical anatomical ROI coordinates
+        bbox = diag.get("bbox")
+        if bbox and len(bbox) == 4:
+            bx, by, bw, bh = [int(v) for v in bbox]
+            bx = max(0, min(bx, w - 1))
+            by = max(0, min(by, h - 1))
+            bw = max(1, min(bw, w - bx))
+            bh = max(1, min(bh, h - by))
+            cv2.rectangle(preserve_mask, (bx, by), (bx + bw, by + bh), 255, -1)
+
+        out = blurred
+        if np.any(preserve_mask > 0):
+            out[preserve_mask > 0] = bgr_frame[preserve_mask > 0]
+        return out, diag
+
+    def apply_privacy_to_frames(
+        self,
+        frames: List[np.ndarray],
+        mode: str = "background_blur",
+        blur_ksize: int = 51,
+        diagnostics: Optional[List[Dict[str, Any]]] = None,
+    ) -> List[np.ndarray]:
+        """Applies privacy protection across a sequence of BGR frames."""
+        masked_frames: List[np.ndarray] = []
+        for idx, frame in enumerate(frames):
+            d = diagnostics[idx] if (diagnostics and idx < len(diagnostics)) else None
+            masked, _ = self.apply_privacy_mask_to_frame(frame, mode=mode, blur_ksize=blur_ksize, frame_diag=d)
+            masked_frames.append(masked)
+        return masked_frames

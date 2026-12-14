@@ -15,7 +15,11 @@ import numpy as np
 from app.models_dl.physnet import PhysNet
 from app.models_dl.tscan import MTTS_CAN
 from app.models_dl.losses import NegativePearsonLoss, CompositeRPPGLoss
-from app.models_dl.dataset import create_partitioned_dataloaders
+from app.models_dl.dataset import (
+    create_partitioned_dataloaders,
+    create_real_dataloaders,
+    discover_rppg_samples,
+)
 from app.models_dl.trainer import PhysNetTrainer, ModelExperimentTracker
 
 
@@ -117,4 +121,84 @@ def test_end_to_end_training_experiment(tmp_path):
     assert os.path.exists(summary["artifacts"]["checkpoint_path"])
     assert summary["artifacts"]["onnx_exported"] is True
     assert os.path.exists(summary["artifacts"]["onnx_path"])
+
+
+def test_real_dataset_autodiscovery_and_training(tmp_path):
+    """Verify UBFC-style video + ground_truth.txt auto-discovery, caching, and zero-leakage training."""
+    import cv2
+
+    dataset_root = tmp_path / "kaggle_input" / "ubfc-rppg"
+    cache_dir = tmp_path / "cache"
+    ckpt_dir = tmp_path / "ckpts"
+
+    # Create 3 mock subjects (ensuring disjoint train/val/test)
+    fps = 30.0
+    n_frames = 40
+    for subj_idx in range(1, 4):
+        s_dir = dataset_root / f"subject{subj_idx}"
+        s_dir.mkdir(parents=True, exist_ok=True)
+        vid_path = str(s_dir / "vid.avi")
+        writer = cv2.VideoWriter(vid_path, cv2.VideoWriter_fourcc(*"MJPG"), fps, (64, 64))
+        t = np.arange(n_frames) / fps
+        bvp = np.sin(2.0 * np.pi * 1.2 * t)
+        for i in range(n_frames):
+            frame = np.full((64, 64, 3), 120, dtype=np.uint8)
+            frame[:, :, 1] = np.clip(130 + int(10 * bvp[i]), 0, 255)
+            writer.write(frame)
+        writer.release()
+
+        hr_line = " ".join(["72.0"] * n_frames)
+        bvp_line = " ".join(f"{v:.4f}" for v in bvp)
+        t_line = " ".join(f"{v:.4f}" for v in t)
+        (s_dir / "ground_truth.txt").write_text(f"{bvp_line}\n{hr_line}\n{t_line}\n", encoding="utf-8")
+
+    discovered = discover_rppg_samples(str(dataset_root))
+    assert len(discovered) == 3
+    assert all(s["format"] == "ubfc_txt" for s in discovered)
+
+    model = PhysNet(in_channels=3, base_channels=4)
+    trainer = PhysNetTrainer(model=model, device="cpu", checkpoint_dir=str(ckpt_dir))
+    trainer.tracker.registry_dir = str(tmp_path / "exp")
+    trainer.tracker.log_file = str(tmp_path / "exp" / "registry.json")
+
+    summary = trainer.run_training_experiment(
+        num_epochs=1,
+        batch_size=1,
+        experiment_name="Real_UBFC_AutoDiscovery_Test",
+        dataset_root=str(dataset_root),
+        cache_dir=str(cache_dir),
+        sequence_length=32,
+        spatial_size=32,
+    )
+
+    parts = summary["data_partitions"]
+    assert parts["source"] == "REAL_DATASET"
+    assert set(parts["train_subjects"]).isdisjoint(parts["val_subjects"])
+    assert set(parts["train_subjects"]).isdisjoint(parts["test_subjects"])
+    assert set(parts["val_subjects"]).isdisjoint(parts["test_subjects"])
+    assert summary["status"] == "COMPLETED"
+    assert os.path.exists(summary["artifacts"]["checkpoint_path"])
+
+
+def test_unified_v1_production_inference_loads_and_predicts():
+    """Verify the Kaggle-trained Unified Model v1 (.pt + .onnx) loads and runs inference cleanly."""
+    from app.models_dl.inference import UnifiedPhysNetInference
+    from app.datasets.loader import generate_synthetic_rppg_stream
+
+    UnifiedPhysNetInference._instance = None
+    engine = UnifiedPhysNetInference.get_instance()
+    info = engine.get_model_info()
+
+    assert info["status"] == "LOADED"
+    assert "UBFC-rPPG" in info["datasets_trained"]
+    assert "MMPD" in info["datasets_trained"]
+    assert info["onnx_ready"] is True
+
+    rgb, _, _ = generate_synthetic_rppg_stream(duration_sec=6.0, fps=30.0, target_hr_bpm=75.0)
+    wave, status = engine.predict_from_rgb_trace(rgb)
+    assert status == "TRAINED_INFERENCE"
+    assert len(wave) == len(rgb)
+    assert np.all(np.isfinite(wave))
+
+
 

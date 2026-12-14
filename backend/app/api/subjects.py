@@ -17,6 +17,8 @@ from app.models.session import MeasurementSession
 from app.models.vital_sign import VitalSignEstimate
 from app.schemas.subject import SubjectCreate, SubjectUpdate, SubjectResponse, SubjectSessionBrief
 from app.api.auth import get_current_user
+from app.services.video_storage import VideoStorageService
+from app.services.monitor_storage import MonitorImageStorageService
 
 router = APIRouter(prefix="/subjects", tags=["Subjects"])
 
@@ -130,8 +132,12 @@ async def list_subjects(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lists all registered subjects ordered by subject_code."""
-    res = await db.execute(select(Subject).order_by(Subject.subject_code))
+    """Lists registered subjects owned by the current researcher ordered by subject_code."""
+    res = await db.execute(
+        select(Subject)
+        .where(or_(Subject.created_by_user_id == current_user.id, Subject.created_by_user_id.is_(None)))
+        .order_by(Subject.subject_code)
+    )
     subjects = res.scalars().all()
     results = []
     for subj in subjects:
@@ -148,7 +154,8 @@ async def get_subject(
     """Retrieves a subject by UUID or subject_code (e.g., SUBJECT_001) including sessions."""
     res = await db.execute(
         select(Subject).where(
-            or_(Subject.id == subject_identifier, Subject.subject_code == subject_identifier)
+            or_(Subject.id == subject_identifier, Subject.subject_code == subject_identifier),
+            or_(Subject.created_by_user_id == current_user.id, Subject.created_by_user_id.is_(None)),
         )
     )
     subj = res.scalars().first()
@@ -167,7 +174,8 @@ async def update_subject(
     """Updates subject demographic or research notes metadata."""
     res = await db.execute(
         select(Subject).where(
-            or_(Subject.id == subject_identifier, Subject.subject_code == subject_identifier)
+            or_(Subject.id == subject_identifier, Subject.subject_code == subject_identifier),
+            or_(Subject.created_by_user_id == current_user.id, Subject.created_by_user_id.is_(None)),
         )
     )
     subj = res.scalars().first()
@@ -186,3 +194,45 @@ async def update_subject(
     await db.commit()
     await db.refresh(subj)
     return await _build_subject_response(db, subj, include_sessions=True)
+
+
+@router.delete("/{subject_identifier}")
+async def delete_subject_and_records(
+    subject_identifier: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Participant consent withdrawal / delete-request workflow:
+    Permanently deletes the subject, all linked sessions, and all underlying video/monitor files.
+    """
+    res = await db.execute(
+        select(Subject).where(
+            or_(Subject.id == subject_identifier, Subject.subject_code == subject_identifier),
+            or_(Subject.created_by_user_id == current_user.id, Subject.created_by_user_id.is_(None)),
+        )
+    )
+    subj = res.scalars().first()
+    if not subj:
+        raise HTTPException(status_code=404, detail=f"Subject '{subject_identifier}' not found.")
+
+    sess_res = await db.execute(select(MeasurementSession).where(MeasurementSession.subject_id == subj.id))
+    sessions = sess_res.scalars().all()
+    purged_sessions = 0
+    for s in sessions:
+        if s.storage_path:
+            VideoStorageService.delete_video_file(s.storage_path)
+        if s.monitor_image_path:
+            MonitorImageStorageService.delete_monitor_image(s.monitor_image_path)
+        await db.delete(s)
+        purged_sessions += 1
+
+    subject_code = subj.subject_code
+    await db.delete(subj)
+    await db.commit()
+    return {
+        "subject_code": subject_code,
+        "deleted": True,
+        "purged_sessions": purged_sessions,
+        "message": f"Subject {subject_code} and {purged_sessions} associated research session(s) permanently purged.",
+    }

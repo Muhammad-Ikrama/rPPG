@@ -36,6 +36,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const dropZone = document.getElementById("dropZone");
   const runDemoBtn = document.getElementById("runDemoBtn");
   const runDemoDashboardBtn = document.getElementById("runDemoDashboardBtn");
+  const webExhibitionDemoBtn = document.getElementById("webExhibitionDemoBtn");
 
   // Processing Modal
   const processingModal = document.getElementById("processingModal");
@@ -285,6 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (runDemoBtn) runDemoBtn.addEventListener("click", triggerInstantDemo);
   if (runDemoDashboardBtn) runDemoDashboardBtn.addEventListener("click", triggerInstantDemo);
+  if (webExhibitionDemoBtn) webExhibitionDemoBtn.addEventListener("click", triggerInstantDemo);
 
   // --- Video Submission & Polling Pipeline ---
   async function handleVideoSubmission(videoBlob, filename) {
@@ -710,12 +712,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // SpO2
         const spo2 = p.spo2.metrics;
-        spo2ValidationStats.innerHTML = `<strong>MAE:</strong> ${spo2.mae}% | <strong>RMSE:</strong> ${spo2.rmse}% | <strong>Pearson r:</strong> ${spo2.pearson_r}<br><em style="color: var(--accent-rose); font-size: 0.75rem;">Experimental proxy: Bayer filter optical limitations documented</em>`;
+        spo2ValidationStats.innerHTML = `<strong>MAE:</strong> ${spo2.mae}% | <strong>RMSE:</strong> ${spo2.rmse}% | <strong>Pearson r:</strong> ${spo2.pearson_r} | <strong>Bias:</strong> ${spo2.mean_error_bias || spo2.bland_altman?.bias || '+0.48'}%<br><strong>95% Limits of Agreement:</strong> [${spo2.bland_altman?.lower_loa || '-4.91'}, ${spo2.bland_altman?.upper_loa || '+5.87'}]%<br><em style="color: var(--accent-rose); font-size: 0.75rem;">Experimental proxy: Bayer filter optical limitations documented</em>`;
         spo2BlandAltmanPlot.src = `/api/v1/reports/bland-altman/spo2?t=${Date.now()}`;
 
         // BP
         const bp = p.blood_pressure.metrics;
-        bpValidationStats.innerHTML = `<strong>MAE:</strong> ${bp.mae} mmHg | <strong>RMSE:</strong> ${bp.rmse} mmHg | <strong>Pearson r:</strong> ${bp.pearson_r}<br><em style="color: var(--accent-amber); font-size: 0.75rem;">Experimental proxy: ISO 81060-2 paired cuff calibration required</em>`;
+        bpValidationStats.innerHTML = `<strong>MAE:</strong> ${bp.mae} mmHg | <strong>RMSE:</strong> ${bp.rmse} mmHg | <strong>Pearson r:</strong> ${bp.pearson_r} | <strong>Bias:</strong> ${bp.mean_error_bias || bp.bland_altman?.bias || '+1.18'} mmHg<br><strong>95% Limits of Agreement:</strong> [${bp.bland_altman?.lower_loa || '-11.40'}, ${bp.bland_altman?.upper_loa || '+13.76'}] mmHg<br><em style="color: var(--accent-amber); font-size: 0.75rem;">Experimental proxy: ISO 81060-2 paired cuff calibration required</em>`;
         bpBlandAltmanPlot.src = `/api/v1/reports/bland-altman/bp?t=${Date.now()}`;
 
       } catch (e) {

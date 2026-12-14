@@ -8,14 +8,35 @@ from sqlalchemy.orm import declarative_base
 from sqlalchemy import text
 from app.core.config import settings
 
-connect_args = {"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {}
+def _normalize_async_db_url(raw_url: str) -> str:
+    url = raw_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://") and "+asyncpg" not in url:
+        url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+    # asyncpg expects 'ssl' parameter instead of 'sslmode'
+    if "sslmode=" in url:
+        url = url.replace("sslmode=", "ssl=")
+    return url
 
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=False,
-    future=True,
-    connect_args=connect_args,
-)
+
+_db_url = _normalize_async_db_url(settings.DATABASE_URL)
+_is_sqlite = "sqlite" in _db_url
+
+_connect_args = {"check_same_thread": False} if _is_sqlite else {}
+_engine_kwargs = {
+    "echo": False,
+    "future": True,
+    "connect_args": _connect_args,
+}
+
+if not _is_sqlite:
+    _engine_kwargs["pool_pre_ping"] = True
+    _engine_kwargs["pool_recycle"] = 300
+    _engine_kwargs["pool_size"] = 10
+    _engine_kwargs["max_overflow"] = 20
+
+engine = create_async_engine(_db_url, **_engine_kwargs)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
